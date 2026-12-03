@@ -1,0 +1,17 @@
+@echo off
+setlocal
+cd /d "%~dp0backend-laravel"
+set "PHP_EXE="
+if exist "C:\Program Files\xampp\php\php.exe" set "PHP_EXE=C:\Program Files\xampp\php\php.exe"
+if not defined PHP_EXE if exist "C:\xampp\php\php.exe" set "PHP_EXE=C:\xampp\php\php.exe"
+if not defined PHP_EXE for /f "delims=" %%P in ('where php 2^>nul') do if not defined PHP_EXE set "PHP_EXE=%%P"
+if not defined PHP_EXE (
+ echo PHP tidak ditemukan. Buka README dan gunakan path PHP XAMPP.
+ pause
+ exit /b 1
+)
+echo Customer http://127.0.0.1:5180/
+echo Admin    http://127.0.0.1:5180/admin
+echo Jangan tutup terminal selama demo.
+"%PHP_EXE%" -S 127.0.0.1:5180 -t public router.php
+pause
