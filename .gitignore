@@ -28,3 +28,6 @@ backend-laravel/storage/*.lock
 **/key.properties
 *.jks
 *.keystore
+
+# Local uploaded product photos
+backend-laravel/storage/app/kreka-product-images/

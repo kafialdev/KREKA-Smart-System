@@ -39,6 +39,7 @@ final class Http {
       if($action==='login'&&$method==='POST'){$a=json_decode($body,true,512,JSON_THROW_ON_ERROR);$password=(string)self::config()['admin_password'];if(strlen($password)<12)return [503,['error'=>'Kata sandi pengelola belum dikonfigurasi.']];if(!hash_equals($password,(string)($a['password']??'')))return [401,['error'=>'Password tidak cocok']];session_regenerate_id(true);$_SESSION['admin']=true;return [200,['ok'=>true]];}
       if($action==='logout'&&$method==='POST'){unset($_SESSION['admin']);session_regenerate_id(true);return [200,['ok'=>true]];}
       if($admin&&!self::auth())return [401,['error'=>'Login admin diperlukan']];
+      if($action==='product-photo'){if(!$admin)return [403,['error'=>'Login admin diperlukan']];return ProductPhoto::upload($method,$body);}
       if(in_array($action,['customer-register','customer-login','customer-logout','customer-me'],true)){
         if($admin)return [403,['error'=>'Gunakan portal pelanggan']];
         return CustomerAccounts::handle($action,$method,$body);
