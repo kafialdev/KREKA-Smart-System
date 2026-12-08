@@ -69,4 +69,22 @@ home=function(){return baseHomeV65().replace('<section class="section"><div clas
 $('.search span').innerHTML=ico('search');$('.iconbtn[aria-label="Favorit"]').innerHTML=ico('heart');$('.iconbtn[aria-label="Keranjang"]').innerHTML=ico('bag')+'<span class="bubble" id="count">0</span>';
 
 render();
+
+// KREKA customer accounts: existing storefront UI remains intact.
+let krekaReturnTo='home', krekaRegister=false;
+const krekaOldGo=go;
+function krekaSignedIn(){return !!state?.customer;}
+go=function(p){
+  if(['checkout','orders','studio'].includes(p)&&!krekaSignedIn()){
+    krekaReturnTo=p;krekaRegister=false;krekaOldGo('account');return;
+  }
+  krekaOldGo(p);
+  if(p==='checkout'&&state.customer){if($('#recipient'))$('#recipient').value=state.customer.name;if($('#phone'))$('#phone').value=state.customer.phone;}
+};
+account=function(){let c=state.customer;if(c)return `<div class="form"><h1>Akun saya</h1><div class="panel"><h2>${esc(c.name)}</h2><p>${esc(c.email)}<br>${esc(c.phone)}</p><button class="btn primary" onclick="go('orders')">Riwayat pesanan</button> <button class="btn" onclick="krekaLogout()">Keluar</button></div></div>`;
+return `<div class="form"><span class="edition">KREKA CUSTOM</span><h1>${krekaRegister?'Buat akun':'Masuk ke akun'}</h1><p>Lihat katalog bebas. Masuk untuk memesan dan melacak transaksi.</p><div class="panel"><form onsubmit="event.preventDefault();krekaSubmit()">${krekaRegister?'<label class="field">Nama lengkap<input id="kaName" required maxlength="150" autocomplete="name"></label><label class="field">WhatsApp<input id="kaPhone" required type="tel" autocomplete="tel"></label>':''}<label class="field">Email<input id="kaEmail" required type="email" autocomplete="email"></label><label class="field">Kata sandi<input id="kaPassword" required type="password" minlength="${krekaRegister?8:1}" maxlength="72" autocomplete="${krekaRegister?'new-password':'current-password'}"></label>${krekaRegister?'<label class="field">Konfirmasi kata sandi<input id="kaConfirm" required type="password" autocomplete="new-password"></label>':''}<p id="kaError" role="alert"></p><button class="btn primary" style="width:100%">${krekaRegister?'Daftar':'Masuk'}</button></form><p style="margin-top:16px"><button class="link" onclick="krekaRegister=!krekaRegister;render()">${krekaRegister?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button></p><button class="link" onclick="go('catalog')">Lanjut lihat katalog</button></div></div>`;};
+function krekaSubmit(){try{const a={email:$('#kaEmail').value,password:$('#kaPassword').value};if(krekaRegister){a.name=$('#kaName').value;a.phone=$('#kaPhone').value;if(a.password!==$('#kaConfirm').value)throw Error('Konfirmasi kata sandi tidak cocok');}requestSync('/api/v1/customer-'+(krekaRegister?'register':'login'),'POST',a);state=requestSync(api);refreshOrders();const target=krekaReturnTo;krekaReturnTo='home';go(target==='home'?'account':target);toast('Berhasil masuk');}catch(e){$('#kaError').textContent=e.message;}}
+function krekaLogout(){try{requestSync('/api/v1/customer-logout','POST',{});state=requestSync(api);refreshOrders();cart=[];favorites=[];write('kreka-v4-cart',cart);write('kreka-v4-fav',favorites);krekaReturnTo='home';krekaRegister=false;go('home');toast('Berhasil keluar');}catch(e){toast(e.message);}}
+render();
+
 </script></html>

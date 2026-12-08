@@ -83,4 +83,11 @@ window.addEventListener('storage',e=>{if(e.key!==KEY)return;if(!['pos','pricing'
 const baseDashboardV65=dashboard;
 dashboard=function(){const data=db(), orders=data.orders;const review=orders.filter(o=>o.status==='Menunggu review').length;const pending=orders.filter(o=>o.pending&&o.status!=='Dibatalkan').length;const print=orders.filter(o=>['Siap diproses','Printing','Finishing','QC'].includes(o.status)).length;return `<section class="work-queue" aria-label="Prioritas operasional"><button class="queue-tile" onclick="go('custom')"><span>Review custom</span><strong>${review}</strong><small>Cek brief dan penawaran →</small></button><button class="queue-tile" onclick="go('orders')"><span>Verifikasi pembayaran</span><strong>${pending}</strong><small>Periksa DP dan pelunasan →</small></button><button class="queue-tile" onclick="go('production')"><span>Antrean produksi</span><strong>${print}</strong><small>Printing, finishing dan QC →</small></button></section>`+baseDashboardV65()};
 page=nav.some(n=>n[0]===location.hash.slice(1))?location.hash.slice(1):'dashboard';render();
+
+// Admin-only customer directory.
+nav.push(['customers','♙','Pelanggan']);
+const krekaAdminRender=render;
+render=function(){if(page!=='customers'){krekaAdminRender();return;}navs();document.body.classList.remove('invoice-mode');try{const a=requestSync('/api/v1/customer-list?scope=admin').data;$('#view').innerHTML=head('Pelanggan','Daftar akun pelanggan yang terdaftar di MySQL.')+`<div class="card"><h2>${a.length} akun terdaftar</h2><input placeholder="Cari nama, email, WhatsApp" oninput="let q=this.value.toLowerCase();document.querySelectorAll('.kreka-customer-row').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q))"><div class="tablewrap"><table><thead><tr><th>Nama</th><th>Email</th><th>WhatsApp</th><th>Pesanan</th><th>Status</th></tr></thead><tbody>${a.map(c=>`<tr class="kreka-customer-row"><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td><td>${Number(c.order_count)}</td><td>${Number(c.active)?'Aktif':'Nonaktif'}</td></tr>`).join('')||'<tr><td colspan="5">Belum ada pelanggan terdaftar.</td></tr>'}</tbody></table></div></div>`;}catch(e){$('#view').textContent=e.message;}};
+if(location.hash==='#customers')page='customers';render();
+
 </script></html>

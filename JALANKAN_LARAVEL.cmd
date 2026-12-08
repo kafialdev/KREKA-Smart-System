@@ -10,7 +10,15 @@ php tools\check.php || goto gagal
 echo Customer: http://127.0.0.1:5180/
 echo Admin:    http://127.0.0.1:5180/admin
 echo API:      http://127.0.0.1:5180/api/v1/health
-php artisan serve --host=127.0.0.1 --port=5180
+set "KREKA_TEMP=%CD%\storage\php-temp"
+set "KREKA_LOG=%CD%\storage\logs\php-error.log"
+
+if not exist "%KREKA_TEMP%" mkdir "%KREKA_TEMP%"
+if not exist "storage\logs" mkdir "storage\logs"
+
+cd public
+
+php -d "sys_temp_dir=%KREKA_TEMP%" -d "upload_tmp_dir=%KREKA_TEMP%" -d "display_errors=Off" -d "display_startup_errors=Off" -d "log_errors=On" -d "error_log=%KREKA_LOG%" -S 127.0.0.1:5180 -t . "..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php"
 pause
 exit /b 0
 :gagal

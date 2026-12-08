@@ -39,6 +39,21 @@ final class Http {
       if($action==='login'&&$method==='POST'){$a=json_decode($body,true,512,JSON_THROW_ON_ERROR);$password=(string)self::config()['admin_password'];if(strlen($password)<12)return [503,['error'=>'Kata sandi pengelola belum dikonfigurasi.']];if(!hash_equals($password,(string)($a['password']??'')))return [401,['error'=>'Password tidak cocok']];session_regenerate_id(true);$_SESSION['admin']=true;return [200,['ok'=>true]];}
       if($action==='logout'&&$method==='POST'){unset($_SESSION['admin']);session_regenerate_id(true);return [200,['ok'=>true]];}
       if($admin&&!self::auth())return [401,['error'=>'Login admin diperlukan']];
+      if(in_array($action,['customer-register','customer-login','customer-logout','customer-me'],true)){
+        if($admin)return [403,['error'=>'Gunakan portal pelanggan']];
+        return CustomerAccounts::handle($action,$method,$body);
+      }
+      if($action==='customer-list'){
+        if(!$admin)return [403,['error'=>'Login admin diperlukan']];
+        if($method!=='GET')return [405,['error'=>'Gunakan GET']];
+        return [200,['data'=>CustomerAccounts::directory()]];
+      }
+      $customer=$admin?null:CustomerAccounts::current();
+      if(!$admin){
+        // Guest owner is deliberately not the old anonymous order owner.
+        $owner=$customer?$customer->owner_key:'guest-disabled';
+        if(!$customer&&($action==='orders'||$action==='ai-studio'||($action==='state'&&$method==='POST')))return [401,['error'=>'Masuk ke akun pelanggan terlebih dahulu']];
+      }
       if($action==='health'&&$method==='GET'){(new Repository(self::config()))->transact(fn($x)=>$x);return [200,['ok'=>true,'storage'=>self::config()['driver']??'file','runtime'=>defined('KREKA_LARAVEL')?'Laravel':'PHP lokal']];}
       if($action==='ai-studio'){
         if($method!=='POST')return [405,['error'=>'Gunakan POST']];
@@ -55,8 +70,8 @@ final class Http {
       if(!in_array($action,['state','products','orders'],true))return [404,['error'=>'Endpoint tidak ditemukan']];
       $service=new Service(new Repository(self::config()));
       if(in_array($action,['products','orders'],true)){if($method!=='GET')return [405,['error'=>'Metode tidak tersedia']];return [200,['data'=>$service->get($admin,$owner)[$action]]];}
-      if($method==='GET')return [200,$service->get($admin,$owner)];
-      if($method==='POST'){if(strlen($body)>6000000)return [413,['error'=>'Data terlalu besar']];$a=json_decode($body,true,512,JSON_THROW_ON_ERROR);return [200,$service->save($a,$admin,$owner)];}
+      if($method==='GET'){$data=$service->get($admin,$owner);if(!$admin){$data['customer']=CustomerAccounts::profile($customer);if(!$customer)$data['orders']=[];}return [200,$data];}
+      if($method==='POST'){if(strlen($body)>6000000)return [413,['error'=>'Data terlalu besar']];$a=json_decode($body,true,512,JSON_THROW_ON_ERROR);$data=$service->save($a,$admin,$owner);if(!$admin)$data['customer']=CustomerAccounts::profile($customer);return [200,$data];}
       return [405,['error'=>'Metode tidak tersedia']];
     }catch(\PDOException $e){error_log($e->getMessage());return [503,['error'=>'Database belum siap. Periksa MySQL XAMPP, konfigurasi .env dan Laravel migration.']];}
     catch(\RuntimeException|\JsonException $e){return [str_contains($e->getMessage(),'Data berubah')?409:422,['error'=>$e->getMessage()]];}
