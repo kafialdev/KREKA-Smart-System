@@ -2,6 +2,29 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 
+Future<T?> krekaSafeDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+
+  final route = DialogRoute<T>(
+    context: context,
+    builder: builder,
+    barrierDismissible: barrierDismissible,
+    themes: InheritedTheme.capture(
+      from: context,
+      to: navigator.context,
+    ),
+  );
+
+  final result = await navigator.push<T>(route);
+  await route.completed;
+  await WidgetsBinding.instance.endOfFrame;
+  return result;
+}
+
 const apiBase =
     String.fromEnvironment('API_BASE', defaultValue: 'http://127.0.0.1:5180');
 const navy = Color(0xff112e54);
@@ -106,7 +129,7 @@ class _ShopState extends State<Shop> {
     bool register = false, hide = true, submitting = false;
     String message = '';
     try {
-      final result = await showDialog<bool>(
+      final result = await krekaSafeDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (ctx) => StatefulBuilder(
@@ -241,7 +264,7 @@ class _ShopState extends State<Shop> {
       await accountDialog();
       return;
     }
-    final logout = await showDialog<bool>(
+    final logout = await krekaSafeDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
                 title: const Text('Akun saya'),
@@ -668,6 +691,11 @@ class _ShopState extends State<Shop> {
   }
 
   List<Widget> studio() => [
+        card(ListTile(
+            title: const Text('AI Design Studio'),
+            subtitle: const Text('Buat konsep produk dengan Gemini'),
+            leading: const Icon(Icons.auto_awesome),
+            onTap: aiStudio)),
         const Text('Buat sesuatu\nyang khas kamu.',
             style: TextStyle(
                 fontSize: 32, fontWeight: FontWeight.w800, color: navy)),
@@ -690,13 +718,209 @@ class _ShopState extends State<Shop> {
             leading: const Icon(Icons.groups_outlined),
             onTap: () => customForm('Souvenir', 50)))
       ];
-  Future<void> customForm(String type, [int q = 1]) async {
+  Future<void> aiStudio() async {
+    if (!await ensureAccount() || !mounted) return;
+    final idea = TextEditingController();
+    final qty = TextEditingController(text: '1');
+    final budget = TextEditingController(text: '0');
+    bool consent = false;
+    String validation = '';
+    Map<String, dynamic>? input;
+    try {
+      input = await krekaSafeDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (c, ss) => AlertDialog(
+            title: const Text('AI Design Studio'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text(
+                    'Ceritakan ide produkmu. AI membantu menyusun konsep, bukan membuat file 3D siap cetak.'),
+                const SizedBox(height: 12),
+                TextField(
+                    controller: idea,
+                    maxLines: 4,
+                    decoration: const InputDecoration(labelText: 'Ide produk')),
+                const SizedBox(height: 8),
+                TextField(
+                    controller: qty,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Jumlah pcs')),
+                const SizedBox(height: 8),
+                TextField(
+                    controller: budget,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Anggaran per pcs (Rp, 0 jika belum tahu)')),
+                CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: consent,
+                    onChanged: (v) => ss(() => consent = v ?? false),
+                    title: const Text(
+                        'Saya setuju ide produk dikirim ke Google Gemini. Jangan masukkan data pribadi.')),
+                if (validation.isNotEmpty)
+                  Text(validation,
+                      style: TextStyle(color: Theme.of(c).colorScheme.error)),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Batal')),
+              FilledButton(
+                  onPressed: !consent
+                      ? null
+                      : () {
+                          final text = idea.text.trim();
+                          final count = int.tryParse(qty.text.trim());
+                          final price = int.tryParse(budget.text.trim());
+                          final bytes = utf8.encode(text).length;
+                          if (bytes < 8 ||
+                              bytes > 2400 ||
+                              count == null ||
+                              count < 1 ||
+                              count > 10000 ||
+                              price == null ||
+                              price < 0 ||
+                              price > 1000000000) {
+                            ss(() => validation =
+                                'Periksa ide (8-2400 byte), jumlah (1-10000), dan anggaran.');
+                            return;
+                          }
+                          Navigator.pop(dialogContext, <String, dynamic>{
+                            'idea': text,
+                            'qty': count,
+                            'budget': price,
+                            'consent': true
+                          });
+                        },
+                  child: const Text('Buat konsep')),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      idea.dispose();
+      qty.dispose();
+      budget.dispose();
+    }
+    if (!mounted || input == null) return;
+    final payload = input;
+    Map<String, dynamic>? output;
+    setState(() => busy = true);
+    notify('Gemini sedang menyusun konsep produk...');
+    try {
+      final response = await api
+          .request('ai-studio', payload)
+          .timeout(const Duration(seconds: 75));
+      output = Map<String, dynamic>.from(response['data'] as Map);
+    } catch (e) {
+      notify('AI Studio: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    if (!mounted || output == null) return;
+    final result = output;
+    final concepts = rows(result['concepts']);
+    if (concepts.isEmpty) {
+      notify('Belum ada konsep. Coba lagi.');
+      return;
+    }
+    final chosen = await krekaSafeDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Konsep untukmu'),
+        content: SingleChildScrollView(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+              Text('${result['summary'] ?? ''}'),
+              const SizedBox(height: 8),
+              for (final concept in concepts) ...[
+                const Divider(),
+                Text('${concept['title'] ?? ''}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                        color: navy)),
+                Text('${concept['description'] ?? ''}'),
+                for (final field in {
+                  'shape': 'Bentuk',
+                  'colors': 'Warna',
+                  'size': 'Ukuran',
+                  'material': 'Material',
+                  'notes': 'Catatan'
+                }.entries)
+                  if ('${concept[field.key] ?? ''}'.isNotEmpty)
+                    Text('${field.value}: ${concept[field.key]}'),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                    onPressed: () => Navigator.pop(c, concept),
+                    child: const Text('Pilih konsep ini')),
+              ],
+              for (final group in {
+                'questions': 'Detail yang perlu dilengkapi',
+                'risks': 'Pertimbangan produksi'
+              }.entries) ...[
+                if (result[group.key] is List &&
+                    (result[group.key] as List).isNotEmpty) ...[
+                  const Divider(),
+                  Text(group.value,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  for (final item in result[group.key] as List) Text('- $item'),
+                ],
+              ],
+              if (rows(result['products']).isNotEmpty) ...[
+                const Divider(),
+                const Text('Rekomendasi katalog',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                for (final item in rows(result['products']))
+                  Text('${item['name']} - ${rp(money(item['price']))}'),
+              ],
+              const SizedBox(height: 12),
+              const Text(
+                  'Konsep adalah usulan AI. Harga, kelayakan produksi, dan desain final ditentukan Admin.'),
+            ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Tutup'))
+        ],
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    final brief = [
+      'Ide awal: ${payload['idea']}',
+      'Konsep AI: ${chosen['title'] ?? ''}',
+      '${chosen['description'] ?? ''}',
+      'Bentuk: ${chosen['shape'] ?? ''}',
+      'Warna: ${chosen['colors'] ?? ''}',
+      'Ukuran: ${chosen['size'] ?? ''}',
+      'Material: ${chosen['material'] ?? ''}',
+      'Catatan: ${chosen['notes'] ?? ''}',
+      'Anggaran per pcs: ${payload['budget']}',
+    ].join('\n');
+    final bounded = StringBuffer();
+    int length = 0;
+    for (final rune in brief.runes) {
+      final char = String.fromCharCode(rune);
+      final size = utf8.encode(char).length;
+      if (length + size > 4800) break;
+      bounded.write(char);
+      length += size;
+    }
+    await customForm('Desain baru', payload['qty'] as int, bounded.toString());
+  }
+
+  Future<void> customForm(String type,
+      [int q = 1, String initialIdea = '']) async {
     if (!await ensureAccount() || !mounted) return;
 
-    final name = TextEditingController(),
-        idea = TextEditingController(),
+    final name =
+            TextEditingController(text: customer?['name']?.toString() ?? ''),
+        idea = TextEditingController(text: initialIdea),
         qty = TextEditingController(text: '$q');
-    final ok = await showDialog<bool>(
+    final ok = await krekaSafeDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
                 title: Text('Custom $type'),
@@ -801,7 +1025,7 @@ class _ShopState extends State<Shop> {
         phone = TextEditingController(),
         address = TextEditingController();
     String delivery = 'pickup';
-    final ok = await showDialog<bool>(
+    final ok = await krekaSafeDialog<bool>(
         context: context,
         builder: (c) => StatefulBuilder(
             builder: (c, ss) => AlertDialog(
@@ -962,7 +1186,7 @@ class _ShopState extends State<Shop> {
 
   Future<void> revision(Map o) async {
     final note = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await krekaSafeDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
                 title: const Text('Revisi desain'),
@@ -985,7 +1209,7 @@ class _ShopState extends State<Shop> {
   Future<void> pay(Map o) async {
     final a = TextEditingController(text: '${total(o) - paid(o)}');
     String method = 'Transfer';
-    final ok = await showDialog<bool>(
+    final ok = await krekaSafeDialog<bool>(
         context: context,
         builder: (c) => StatefulBuilder(
             builder: (c, ss) => AlertDialog(
