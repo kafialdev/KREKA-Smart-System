@@ -22,7 +22,7 @@ Sistem pemesanan produk custom 3D printing dan manajemen usaha KREKA CUSTOM. Por
 
 - `frontend/`: Customer web dan Admin Office, HTML/CSS/JS responsif.
 - `backend-laravel/`: Laravel 12, routes API, service, repository PDO, migration dan schema SQL.
-- `apps/customer_flutter/`: source mobile Dart; memerlukan Flutter SDK dan platform native. AI Studio belum tersedia pada mobile.
+- `apps/customer_flutter/`: source mobile Dart; memerlukan Flutter SDK dan platform native. AI Design Studio telah diimplementasikan pada Flutter dan menggunakan API Gemini melalui Laravel.
 - `docs/`: panduan AI, API, pengujian, dan materi presentasi.
 - `tests/`: pengujian lokal terpisah dari database bisnis; jangan menjalankan tes yang menulis transaksi ke database asli.
 
@@ -32,6 +32,54 @@ Gunakan repo `KREKA-Smart-System` atau ganti nama repo yang sudah ada melalui Se
 
 ## Batasan sebelum penggunaan bisnis publik
 
-Ini adalah source pengembangan lokal, bukan sistem produksi yang telah disertifikasi. Penamaan dan tampilan publik tidak memakai label versi/prototype. Pembayaran dan ongkir adalah pencatatan manual, bukan transfer atau konfirmasi gateway; invoice tidak membuktikan perpindahan dana. Autentikasi pelanggan berbasis session, bukan akun permanen; repository menggunakan penyimpanan snapshot dengan transaksi SQL, bukan CRUD Eloquent penuh. Reservasi stok, autentikasi per akun, audit, backup dan pemulihan, HTTPS, pembatasan API, privasi, uji konkurensi, integrasi provider dan pengujian keamanan perlu diselesaikan sebelum menerima transaksi publik. Flutter, Laravel/MySQL Windows dan Gemini live harus diverifikasi pada perangkat pengembang. Lihat docs/STATUS.md untuk catatan pengujian historis.
+Ini adalah source pengembangan lokal, bukan sistem produksi yang telah disertifikasi. Penamaan dan tampilan publik tidak memakai label versi/prototype. Pembayaran dan ongkir adalah pencatatan manual, bukan transfer atau konfirmasi gateway; invoice tidak membuktikan perpindahan dana. Akun pelanggan tersimpan di MySQL dengan autentikasi berbasis session; repository menggunakan penyimpanan snapshot dengan transaksi SQL, bukan CRUD Eloquent penuh. Reservasi stok, autentikasi per akun, audit, backup dan pemulihan, HTTPS, pembatasan API, privasi, uji konkurensi, integrasi provider dan pengujian keamanan perlu diselesaikan sebelum menerima transaksi publik. Flutter, Laravel/MySQL Windows dan Gemini live harus diverifikasi pada perangkat pengembang. Lihat docs/STATUS.md untuk catatan pengujian historis.
 
 Nama migration lama, nama cookie session dan beberapa nama file internal pengujian dipertahankan untuk kompatibilitas. Tidak muncul sebagai branding aplikasi. Tidak menggunakan Supabase/Firebase.
+## Aplikasi Mobile Android
+
+Aplikasi pelanggan dikembangkan menggunakan Flutter dan tersedia pada folder `apps/kreka_mobile_run`.
+
+Fitur utama:
+- Katalog dan pencarian produk.
+- Registrasi dan autentikasi pelanggan.
+- Personalisasi produk.
+- Keranjang belanja dan checkout.
+- Pengajuan pembayaran.
+- AI Design Studio berbasis Gemini.
+- Permintaan produk custom.
+- Riwayat pesanan dan pelacakan status produksi.
+
+### Menjalankan Flutter pada Android Emulator
+
+Pastikan Laravel dan MySQL telah berjalan.
+
+```powershell
+cd apps/kreka_mobile_run
+flutter pub get
+flutter devices
+flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:5180
+```
+
+## Database
+
+Database menggunakan MySQL melalui XAMPP. Script struktur database tersedia pada `database/kreka_smart_system.sql`.
+
+Untuk instalasi baru, gunakan migration Laravel melalui SETUP_KREKA.cmd. Script SQL merupakan dokumentasi struktur database dan alternatif penyediaan skema, bukan langkah tambahan setelah migration.
+
+## Dokumentasi Pengujian
+
+Dokumentasi hasil pengujian fungsional tersedia pada `docs/BLACK_BOX_TESTING.md`.
+
+## Batasan Sistem
+
+AI Design Studio memberikan rekomendasi konsep produk berbasis teks, bukan file STL siap cetak. Ketersediaan fitur AI bergantung pada layanan Gemini.
+
+Pembayaran masih menggunakan pengajuan dan verifikasi manual. Sistem dijalankan pada lingkungan pengembangan lokal dan memerlukan pengujian keamanan tambahan sebelum digunakan secara publik.
+
+## Pengembang
+
+Muhamad Safa Al Kafi
+
+S1 Sistem Informasi — Universitas Negeri Surabaya
+
+Proyek UAS Pemrograman Aplikasi Bergerak.
