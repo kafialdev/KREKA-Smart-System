@@ -66,7 +66,17 @@ final class Service {
     foreach(['products','orders','expenses','materials','moves'] as $k)self::check(isset($input[$k])&&is_array($input[$k]),'Struktur data tidak valid');
     $owners=[];$previous=[];foreach($old['orders'] as $o){$owners[$o['id']]=$o['_owner']??'';$previous[$o['id']]=$o;}
     $seen=[];foreach($input['products'] as &$p){$id=filter_var($p['id'],FILTER_VALIDATE_INT);self::check($id>0&&!isset($seen[$id]),'ID produk ganda');$seen[$id]=true;$p['name']=self::str($p['name'],255);foreach(['price','cost','stock'] as $k)$p[$k]=self::money($p[$k]);self::check($p['price']>0,'Harga produk harus positif');self::check(preg_match('~^(assets/[a-zA-Z0-9_.-]+|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$~D',$p['img']??'')===1,'Gambar produk tidak valid');}unset($p);
-    $newlyCompleted=[];$seen=[];foreach($input['orders'] as &$o){$id=self::str($o['id'],64);self::check(preg_match('/^(KC|CR)-[A-Z0-9-]+$/D',$id)&&!isset($seen[$id]),'ID pesanan tidak valid');$seen[$id]=true;$o['_owner']=$owners[$id]??'';
+        // Protect products referenced by order history.
+    $remaining=array_column($input['products'],'id');
+    foreach(array_merge($old['orders'],$input['orders']) as $order){
+      foreach($order['items']??[] as $item){
+        $pid=$item['id']??null;
+        if($pid!==null && in_array($pid,array_column($old['products'],'id'))){
+          self::check(in_array($pid,$remaining),'Produk memiliki riwayat pesanan. Gunakan Nonaktif.');
+        }
+      }
+    }
+$newlyCompleted=[];$seen=[];foreach($input['orders'] as &$o){$id=self::str($o['id'],64);self::check(preg_match('/^(KC|CR)-[A-Z0-9-]+$/D',$id)&&!isset($seen[$id]),'ID pesanan tidak valid');$seen[$id]=true;$o['_owner']=$owners[$id]??'';
       $prior=$previous[$id]??null;
       $status=$o['status']??'';
       $allowed=['Menunggu review'=>['Menunggu persetujuan harga'],'Menunggu persetujuan harga'=>[], 'Menunggu desain'=>['Menunggu persetujuan desain'],'Revisi desain'=>['Menunggu persetujuan desain'],'Menunggu persetujuan desain'=>[], 'Menunggu konfirmasi ongkir'=>['Menunggu pembayaran'],'Menunggu pembayaran'=>['DP belum cukup','Siap diproses'],'DP belum cukup'=>['Siap diproses'],'Siap diproses'=>['Printing'],'Printing'=>['Finishing'],'Finishing'=>['QC'],'QC'=>['Siap dikirim'],'Siap dikirim'=>['Dikirim','Selesai'],'Dikirim'=>['Selesai'],'Selesai'=>[],'Dibatalkan'=>[]];
